@@ -1,0 +1,763 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Meal Prep</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <script src="https://unpkg.com/lucide@latest/dist/umd/lucide.min.js"></script>
+  <style>
+    body { margin: 0; background: white; }
+    * { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif; }
+    input[type="date"]::-webkit-calendar-picker-indicator { cursor: pointer; }
+  </style>
+</head>
+<body>
+  <div id="root"></div>
+  <script type="text/babel" data-presets="react">
+    const { useState, useMemo, useEffect } = React;
+
+    // Lucide icons as small inline SVG React components (avoids lucide-react npm dep)
+    const Icon = ({ paths, size = 24, strokeWidth = 2, className = '' }) => (
+      <svg
+        xmlns="http://www.w3.org/2000/svg"
+        width={size}
+        height={size}
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth={strokeWidth}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        className={className}
+      >
+        {paths}
+      </svg>
+    );
+    const ChevronRight = (p) => <Icon {...p} paths={<polyline points="9 18 15 12 9 6" />} />;
+    const ChevronLeft = (p) => <Icon {...p} paths={<polyline points="15 18 9 12 15 6" />} />;
+    const X = (p) => <Icon {...p} paths={<><line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" /></>} />;
+    const Check = (p) => <Icon {...p} paths={<polyline points="20 6 9 17 4 12" />} />;
+
+    const TARGETS = { calories: 1300, protein: 127, fat: 50, fibre: 38 };
+
+    const BREAKFASTS = [
+      {
+        id: 'B1', name: 'Protein Fibre Yogurt',
+        cal: 375, p: 46, f: 6, c: 28, fibre: 7, time: '5 min',
+        blurb: 'Greek yogurt with honey and protein powder, thickened overnight with chia, topped with frozen blueberries.',
+        ingredients: [['Greek yogurt', '200 g'], ['Honey', '1 tsp'], ['Organised protein powder', '30 g'], ['Chia seeds', '15 g'], ['Frozen blueberries', '80 g']],
+        method: 'Mix yogurt, honey, protein powder, and chia the night before. Top with frozen blueberries in the morning.',
+      },
+      {
+        id: 'B2', name: 'Tuna Salad on Rice Cakes',
+        cal: 345, p: 38, f: 4, c: 35, fibre: 7, time: '8 min',
+        blurb: 'Tuna with onions and pepper, kidney beans on the side, on rice cakes.',
+        ingredients: [['Tuna', '110 g drained'], ['Onions, diced', '30 g'], ['Pepper, diced', '40 g'], ['Kidney beans', '50 g'], ['Rice cakes', '3']],
+        method: 'Mix tuna with onions and pepper. Serve on rice cakes with kidney beans alongside.',
+      },
+      {
+        id: 'B3', name: 'Cucumber Salad',
+        cal: 360, p: 38, f: 18, c: 18, fibre: 8, time: '10 min',
+        blurb: 'Greek salad with tuna and kidney beans. Zero cooking required.',
+        ingredients: [['Cucumber, chunked', '200 g'], ['Tomato', '100 g'], ['Red onion', '30 g'], ['Feta', '30 g'], ['Tuna', '110 g'], ['Kidney beans', '80 g'], ['Olive oil, salt, pepper', 'to taste']],
+        method: 'Chunk everything. Toss with olive oil, salt, and pepper. Eat.',
+      },
+    ];
+
+    const MAINS = [
+      {
+        id: 'L1', name: 'Beef and Lettuce with Greek Yogurt',
+        cal: 430, p: 45, f: 19, c: 12, fibre: 3, time: '20 min',
+        blurb: 'Seasoned ground beef, little gem lettuce, Greek yogurt.',
+        ingredients: [['Seasoned ground beef', '150 g raw'], ['Little gem lettuce', '100 g'], ['Greek yogurt', '80 g']],
+        method: 'Brown the seasoned ground beef. Serve in little gem lettuce cups. Dollop with Greek yogurt.',
+      },
+      {
+        id: 'L2', name: 'Diced Chicken and Baby Potatoes with Broccoli',
+        cal: 480, p: 42, f: 16, c: 38, fibre: 7, time: '30 min',
+        blurb: 'Seasoned diced chicken thigh, baby potatoes, steamed peppered broccoli.',
+        ingredients: [['Seasoned diced chicken thigh', '170 g raw'], ['Baby potatoes', '150 g'], ['Broccoli', '200 g'], ['Black pepper', 'to taste']],
+        method: 'Roast potatoes 25 min at 200C. Pan-sear seasoned diced thigh. Steam broccoli 4 min and finish with cracked black pepper.',
+      },
+      {
+        id: 'L3', name: 'Baked Fish and Sauteed Mushrooms with String Beans',
+        cal: 410, p: 44, f: 14, c: 18, fibre: 7, time: '20 min',
+        blurb: 'Baked fish (cod, haddock, or similar), sauteed mushrooms with spring onions, air-fried string beans.',
+        ingredients: [['Baked fish (cod or haddock)', '200 g raw'], ['Mushrooms', '150 g'], ['Spring onions', '2 stalks'], ['String beans', '150 g']],
+        method: 'Bake fish 12 min at 200C. Saute mushrooms with spring onions. Air-fry string beans 8 min at 200C.',
+      },
+      {
+        id: 'L4', name: 'Top Steak and Potato Wedges with Cheesy Spinach',
+        cal: 490, p: 42, f: 23, c: 26, fibre: 5, time: '25 min',
+        blurb: 'Pan-grilled top steak, air-fried potato wedges, sauteed spinach with marmite cheese.',
+        ingredients: [['Top steak', '150 g raw'], ['Potato (for wedges)', '120 g'], ['Spinach', '200 g'], ['Marmite', 'half tsp'], ['Cheese', '15 g']],
+        method: 'Pan-grill the top steak. Air-fry potato wedges 22 min at 210C. Saute spinach and stir in marmite and cheese off the heat. Save half the steak for tomorrow.',
+      },
+      {
+        id: 'L5', name: 'Beef and Bean Soup',
+        cal: 440, p: 38, f: 19, c: 30, fibre: 11, time: '25 min',
+        blurb: 'Leftover top steak, kidney beans, onions, carrots, beef broth, full creme.',
+        ingredients: [['Leftover top steak', '100 g'], ['Kidney beans', '120 g'], ['Onion', '50 g'], ['Carrots', '60 g'], ['Beef broth', '400 ml'], ['Full creme', '30 ml']],
+        method: 'Saute onions and carrots. Add beef broth and simmer 15 min. Add kidney beans and leftover steak. Stir in full creme off the heat.',
+      },
+    ];
+
+    const CYCLE = [
+      { day: 1, b: 'B1', l: 'L2', d: 'L1' },
+      { day: 2, b: 'B2', l: 'L4', d: 'L5' },
+      { day: 3, b: 'B3', l: 'L3', d: 'L2' },
+      { day: 4, b: 'B1', l: 'L1', d: 'L4' },
+      { day: 5, b: 'B2', l: 'L5', d: 'L3' },
+      { day: 6, b: 'B3', l: 'L2', d: 'L1' },
+      { day: 7, b: 'B1', l: 'L4', d: 'L5' },
+      { day: 8, b: 'B2', l: 'L3', d: 'L2' },
+      { day: 9, b: 'B3', l: 'L1', d: 'L3' },
+      { day: 10, b: 'B1', l: 'L4', d: 'L5' },
+      { day: 11, b: 'B2', l: 'L2', d: 'L1' },
+      { day: 12, b: 'B3', l: 'L3', d: 'L2' },
+      { day: 13, b: 'B1', l: 'L4', d: 'L5' },
+      { day: 14, b: 'B2', l: 'L1', d: 'L3' },
+    ];
+
+    const ALL_MEALS = [...BREAKFASTS, ...MAINS];
+    const findMeal = (id) => ALL_MEALS.find(m => m.id === id);
+
+    const SHOPPING = [
+      { title: 'Proteins', items: ['Ground beef — 450g', 'Chicken thigh — 700g', 'White fish (cod/haddock) — 600g', 'Top steak — 750g', 'Tuna — 6 cans', 'Eggs — 12 (for snacks)', 'Greek yogurt — 1.5kg', 'Feta — 60g', 'Cheese (for spinach)', 'Organised protein powder'] },
+      { title: 'Vegetables', items: ['Little gem lettuce', 'Broccoli', 'String beans', 'Spinach', 'Mushrooms', 'Cucumbers', 'Tomatoes', 'Peppers', 'Onions', 'Red onions', 'Spring onions', 'Baby potatoes', 'Regular potatoes', 'Carrots'] },
+      { title: 'Pantry', items: ['Kidney beans — 4 cans', 'Beef broth', 'Full creme', 'Chia seeds', 'Plain rice cakes', 'Frozen blueberries', 'Honey', 'Marmite', 'Olive oil', 'Salt and pepper'] },
+      { title: 'Snacks', items: ['Mangoes', 'Apples', 'Tea', 'Popcorn kernels (for homemade)', 'Extra eggs for boiling'] },
+    ];
+
+    const STORAGE_START_DATE = 'mealprep:start_date';
+    const STORAGE_SHOPPING_CHECKS = 'mealprep:shopping_checks';
+
+    const MS_PER_DAY = 86400000;
+    const todayDayNumber = (startDateString) => {
+      if (!startDateString) return 1;
+      const start = new Date(startDateString);
+      const now = new Date();
+      start.setHours(0, 0, 0, 0);
+      now.setHours(0, 0, 0, 0);
+      const diff = Math.floor((now - start) / MS_PER_DAY) + 1;
+      return Math.max(1, Math.min(181, diff));
+    };
+    const formatDate = (dateString) => {
+      if (!dateString) return '';
+      const d = new Date(dateString);
+      return d.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
+    };
+    const dateForDay = (startDateString, dayNum) => {
+      if (!startDateString) return null;
+      const start = new Date(startDateString);
+      return new Date(start.getTime() + (dayNum - 1) * MS_PER_DAY);
+    };
+    const formatShortDate = (date) => {
+      if (!date) return '';
+      return date.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
+    };
+
+    const computePrep = (startDay) => {
+      const counts = {};
+      for (let i = 0; i < 7; i++) {
+        const d = startDay + i;
+        if (d > 181) break;
+        const cycleDay = ((d - 1) % 14) + 1;
+        const plan = CYCLE.find(c => c.day === cycleDay);
+        [plan.b, plan.l, plan.d].forEach(id => {
+          counts[id] = (counts[id] || 0) + 1;
+        });
+      }
+      return counts;
+    };
+
+    const MealRow = ({ meal, slot, onClick }) => (
+      <button
+        onClick={onClick}
+        className="w-full text-left bg-white border-2 border-black p-4 hover:bg-gray-100 active:bg-gray-200 transition-colors"
+      >
+        <div className="flex items-center justify-between mb-2">
+          <span className="text-sm font-bold text-black uppercase">{slot}</span>
+          <span className="text-sm text-black">{meal.time}</span>
+        </div>
+        <h3 className="text-lg font-bold text-black mb-3 leading-tight">{meal.name}</h3>
+        <div className="grid grid-cols-4 gap-2 pt-3 border-t-2 border-black">
+          <div>
+            <div className="text-sm text-black">Cal</div>
+            <div className="text-lg font-bold text-black">{meal.cal}</div>
+          </div>
+          <div>
+            <div className="text-sm text-black">Protein</div>
+            <div className="text-lg font-bold text-black">{meal.p}g</div>
+          </div>
+          <div>
+            <div className="text-sm text-black">Fat</div>
+            <div className="text-lg font-bold text-black">{meal.f}g</div>
+          </div>
+          <div>
+            <div className="text-sm text-black">Fibre</div>
+            <div className="text-lg font-bold text-black">{meal.fibre}g</div>
+          </div>
+        </div>
+      </button>
+    );
+
+    const MacroBar = ({ label, value, target, unit = 'g', overOk = false }) => {
+      const pct = Math.min((value / target) * 100, 100);
+      const over = value > target;
+      const showWarning = over && !overOk;
+      return (
+        <div className="mb-4 last:mb-0">
+          <div className="flex justify-between items-baseline mb-2">
+            <span className="text-base font-bold text-black">{label}</span>
+            <span className="text-base text-black">
+              <span className="font-bold">{value}</span>
+              <span> / {target}{unit}</span>
+            </span>
+          </div>
+          <div className="h-4 bg-white border-2 border-black relative overflow-hidden">
+            <div
+              className="h-full bg-black transition-all duration-300"
+              style={{ width: `${pct}%` }}
+            />
+          </div>
+          {showWarning && (
+            <div className="text-sm text-black mt-1 font-bold">Over target</div>
+          )}
+        </div>
+      );
+    };
+
+    const MealDetailModal = ({ meal, onClose }) => {
+      if (!meal) return null;
+      return (
+        <div
+          className="fixed inset-0 bg-black bg-opacity-50 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4"
+          onClick={onClose}
+        >
+          <div
+            className="bg-white border-2 border-black max-w-2xl w-full max-h-[92vh] overflow-y-auto"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="sticky top-0 bg-white border-b-2 border-black p-4 flex items-center justify-between">
+              <span className="text-base font-bold text-black">{meal.time}</span>
+              <button
+                onClick={onClose}
+                className="bg-white border-2 border-black p-2 hover:bg-black hover:text-white transition-colors"
+                aria-label="Close"
+              >
+                <X size={20} strokeWidth={2.5} />
+              </button>
+            </div>
+            <div className="p-5 sm:p-6">
+              <h2 className="text-2xl font-bold text-black mb-3 leading-tight">{meal.name}</h2>
+              <p className="text-base text-black mb-6 leading-relaxed">{meal.blurb}</p>
+
+              <div className="grid grid-cols-4 gap-2 mb-6 py-4 border-y-2 border-black">
+                <div className="text-center">
+                  <div className="text-sm text-black mb-1">Calories</div>
+                  <div className="text-xl font-bold text-black">{meal.cal}</div>
+                </div>
+                <div className="text-center">
+                  <div className="text-sm text-black mb-1">Protein</div>
+                  <div className="text-xl font-bold text-black">{meal.p}g</div>
+                </div>
+                <div className="text-center">
+                  <div className="text-sm text-black mb-1">Fat</div>
+                  <div className="text-xl font-bold text-black">{meal.f}g</div>
+                </div>
+                <div className="text-center">
+                  <div className="text-sm text-black mb-1">Fibre</div>
+                  <div className="text-xl font-bold text-black">{meal.fibre}g</div>
+                </div>
+              </div>
+
+              <div className="mb-6">
+                <h3 className="text-lg font-bold text-black mb-3 pb-2 border-b-2 border-black">Ingredients</h3>
+                <div className="space-y-2">
+                  {meal.ingredients.map(([item, qty], i) => (
+                    <div key={i} className="flex justify-between items-baseline gap-3 py-1">
+                      <span className="text-black">{item}</span>
+                      <span className="text-black font-bold whitespace-nowrap">{qty}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <div>
+                <h3 className="text-lg font-bold text-black mb-3 pb-2 border-b-2 border-black">Method</h3>
+                <p className="text-black leading-relaxed">{meal.method}</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      );
+    };
+
+    const TodayView = ({ dayNum, onMealClick, onDayChange, startDate }) => {
+      const cycleDay = ((dayNum - 1) % 14) + 1;
+      const plan = CYCLE.find(c => c.day === cycleDay);
+      const b = findMeal(plan.b);
+      const l = findMeal(plan.l);
+      const d = findMeal(plan.d);
+      const dayDate = dateForDay(startDate, dayNum);
+      const daysLeft = 181 - dayNum;
+
+      const totals = useMemo(() => ({
+        cal: b.cal + l.cal + d.cal,
+        p: b.p + l.p + d.p,
+        f: b.f + l.f + d.f,
+        fibre: b.fibre + l.fibre + d.fibre,
+      }), [b, l, d]);
+
+      return (
+        <div>
+          <div className="flex items-center justify-between mb-6 bg-white border-2 border-black p-4">
+            <button
+              onClick={() => onDayChange(Math.max(1, dayNum - 1))}
+              disabled={dayNum === 1}
+              className="border-2 border-black p-2 disabled:opacity-30 hover:bg-black hover:text-white transition-colors"
+              aria-label="Previous day"
+            >
+              <ChevronLeft size={24} strokeWidth={2.5} />
+            </button>
+            <div className="text-center">
+              <div className="text-lg font-bold text-black">Day {dayNum} of 181</div>
+              {dayDate && (
+                <div className="text-sm text-black mt-1">{formatShortDate(dayDate)}</div>
+              )}
+              <div className="text-sm text-black mt-1">{daysLeft} days to goal</div>
+            </div>
+            <button
+              onClick={() => onDayChange(Math.min(181, dayNum + 1))}
+              disabled={dayNum === 181}
+              className="border-2 border-black p-2 disabled:opacity-30 hover:bg-black hover:text-white transition-colors"
+              aria-label="Next day"
+            >
+              <ChevronRight size={24} strokeWidth={2.5} />
+            </button>
+          </div>
+
+          <div className="space-y-3 mb-6">
+            <MealRow meal={b} slot="Breakfast" onClick={() => onMealClick(b)} />
+            <MealRow meal={l} slot="Lunch" onClick={() => onMealClick(l)} />
+            <MealRow meal={d} slot="Dinner" onClick={() => onMealClick(d)} />
+          </div>
+
+          <div className="bg-white border-2 border-black p-5">
+            <h3 className="text-lg font-bold text-black mb-4 pb-2 border-b-2 border-black">Daily totals</h3>
+            <MacroBar label="Calories" value={totals.cal} target={TARGETS.calories} unit="" />
+            <MacroBar label="Protein" value={totals.p} target={TARGETS.protein} overOk />
+            <MacroBar label="Fat" value={totals.f} target={TARGETS.fat} />
+            <MacroBar label="Fibre" value={totals.fibre} target={TARGETS.fibre} overOk />
+          </div>
+        </div>
+      );
+    };
+
+    const RecipesView = ({ onMealClick }) => (
+      <div className="space-y-8">
+        <section>
+          <h2 className="text-xl font-bold text-black mb-4 pb-2 border-b-2 border-black">
+            Breakfasts ({BREAKFASTS.length})
+          </h2>
+          <div className="space-y-3">
+            {BREAKFASTS.map(m => <MealRow key={m.id} meal={m} slot="Breakfast" onClick={() => onMealClick(m)} />)}
+          </div>
+        </section>
+        <section>
+          <h2 className="text-xl font-bold text-black mb-4 pb-2 border-b-2 border-black">
+            Lunches & Dinners ({MAINS.length})
+          </h2>
+          <div className="space-y-3">
+            {MAINS.map(m => <MealRow key={m.id} meal={m} slot="Main" onClick={() => onMealClick(m)} />)}
+          </div>
+        </section>
+      </div>
+    );
+
+    const CycleView = () => (
+      <div>
+        <h2 className="text-xl font-bold text-black mb-2">The 14-day cycle</h2>
+        <p className="text-base text-black mb-5">Repeats through 181 days — about 13 cycles total.</p>
+        <div className="space-y-3">
+          {CYCLE.map(c => {
+            const b = findMeal(c.b);
+            const l = findMeal(c.l);
+            const d = findMeal(c.d);
+            return (
+              <div key={c.day} className="bg-white border-2 border-black p-4">
+                <div className="text-base font-bold text-black mb-3 pb-2 border-b-2 border-black">Day {c.day}</div>
+                <div className="space-y-3">
+                  <div>
+                    <div className="text-sm font-bold text-black">Breakfast</div>
+                    <div className="text-base text-black">{b.name}</div>
+                  </div>
+                  <div>
+                    <div className="text-sm font-bold text-black">Lunch</div>
+                    <div className="text-base text-black">{l.name}</div>
+                  </div>
+                  <div>
+                    <div className="text-sm font-bold text-black">Dinner</div>
+                    <div className="text-base text-black">{d.name}</div>
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    );
+
+    const PrepView = ({ currentDay, startDate }) => {
+      const [prepStartDay, setPrepStartDay] = useState(currentDay);
+      const prepEnd = Math.min(prepStartDay + 6, 181);
+      const counts = useMemo(() => computePrep(prepStartDay), [prepStartDay]);
+
+      const startDateObj = dateForDay(startDate, prepStartDay);
+      const endDateObj = dateForDay(startDate, prepEnd);
+
+      const proteinSummary = useMemo(() => {
+        const out = [];
+        Object.entries(counts).forEach(([id, count]) => {
+          const meal = findMeal(id);
+          if (!meal) return;
+          const [item, qty] = meal.ingredients[0];
+          out.push({ meal: meal.name, item, qty, count });
+        });
+        return out;
+      }, [counts]);
+
+      return (
+        <div>
+          <h2 className="text-xl font-bold text-black mb-2">Weekly prep</h2>
+          <p className="text-base text-black mb-5">What to cook in one session for the next 7 days.</p>
+
+          <div className="bg-white border-2 border-black p-4 mb-6">
+            <div className="flex items-center justify-between mb-3">
+              <button
+                onClick={() => setPrepStartDay(Math.max(1, prepStartDay - 7))}
+                disabled={prepStartDay <= 1}
+                className="border-2 border-black p-2 disabled:opacity-30 hover:bg-black hover:text-white transition-colors"
+                aria-label="Previous week"
+              >
+                <ChevronLeft size={20} strokeWidth={2.5} />
+              </button>
+              <div className="text-center">
+                <div className="text-base font-bold text-black">Days {prepStartDay} – {prepEnd}</div>
+                {startDateObj && (
+                  <div className="text-sm text-black mt-1">
+                    {formatShortDate(startDateObj)} – {formatShortDate(endDateObj)}
+                  </div>
+                )}
+              </div>
+              <button
+                onClick={() => setPrepStartDay(Math.min(175, prepStartDay + 7))}
+                disabled={prepStartDay >= 175}
+                className="border-2 border-black p-2 disabled:opacity-30 hover:bg-black hover:text-white transition-colors"
+                aria-label="Next week"
+              >
+                <ChevronRight size={20} strokeWidth={2.5} />
+              </button>
+            </div>
+            <button
+              onClick={() => setPrepStartDay(currentDay)}
+              className="w-full border-2 border-black bg-white text-black py-2 text-sm font-bold hover:bg-black hover:text-white transition-colors"
+            >
+              Prep for today onward
+            </button>
+          </div>
+
+          <div className="bg-white border-2 border-black p-5 mb-6">
+            <h3 className="text-lg font-bold text-black mb-3 pb-2 border-b-2 border-black">Cook this week</h3>
+            <div className="space-y-3">
+              {Object.entries(counts).map(([id, count]) => {
+                const meal = findMeal(id);
+                if (!meal) return null;
+                return (
+                  <div key={id} className="flex justify-between items-baseline gap-3 py-1">
+                    <span className="text-base text-black">{meal.name}</span>
+                    <span className="text-base font-bold text-black whitespace-nowrap">x{count}</span>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="bg-white border-2 border-black p-5 mb-6">
+            <h3 className="text-lg font-bold text-black mb-3 pb-2 border-b-2 border-black">Buy this much protein</h3>
+            <div className="space-y-3">
+              {proteinSummary.map((row, i) => (
+                <div key={i}>
+                  <div className="flex justify-between items-baseline gap-3">
+                    <span className="text-base text-black">{row.item}</span>
+                    <span className="text-base font-bold text-black whitespace-nowrap">{row.qty} × {row.count}</span>
+                  </div>
+                  <div className="text-sm text-black opacity-70">for {row.meal}</div>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div className="bg-white border-2 border-black p-5">
+            <h3 className="text-lg font-bold text-black mb-3 pb-2 border-b-2 border-black">Prep workflow</h3>
+            <ol className="space-y-3">
+              <li>
+                <div className="text-base font-bold text-black">1. Roast potatoes</div>
+                <div className="text-base text-black">Baby potatoes and wedges. 25 min at 200C. Store cooled.</div>
+              </li>
+              <li>
+                <div className="text-base font-bold text-black">2. Cook ground beef</div>
+                <div className="text-base text-black">Season and brown all beef for the week.</div>
+              </li>
+              <li>
+                <div className="text-base font-bold text-black">3. Sear chicken thigh</div>
+                <div className="text-base text-black">Season and pan-sear in batches.</div>
+              </li>
+              <li>
+                <div className="text-base font-bold text-black">4. Wash and chop vegetables</div>
+                <div className="text-base text-black">Broccoli, string beans, mushrooms, lettuce, cucumbers, peppers, onions.</div>
+              </li>
+              <li>
+                <div className="text-base font-bold text-black">5. Save fish and steak for day-of</div>
+                <div className="text-base text-black">Both turn poor when batched. Cook fresh on the day.</div>
+              </li>
+              <li>
+                <div className="text-base font-bold text-black">6. Portion breakfasts</div>
+                <div className="text-base text-black">Mix yogurt jars on Sunday night. Tuna and cucumber salads day-of.</div>
+              </li>
+            </ol>
+          </div>
+        </div>
+      );
+    };
+
+    const ShopView = () => {
+      const [checked, setChecked] = useState({});
+
+      useEffect(() => {
+        try {
+          const raw = localStorage.getItem(STORAGE_SHOPPING_CHECKS);
+          if (raw) setChecked(JSON.parse(raw));
+        } catch (e) {}
+      }, []);
+
+      const toggle = (key) => {
+        const next = { ...checked, [key]: !checked[key] };
+        setChecked(next);
+        try { localStorage.setItem(STORAGE_SHOPPING_CHECKS, JSON.stringify(next)); } catch (e) {}
+      };
+
+      const clearAll = () => {
+        setChecked({});
+        try { localStorage.setItem(STORAGE_SHOPPING_CHECKS, JSON.stringify({})); } catch (e) {}
+      };
+
+      return (
+        <div>
+          <h2 className="text-xl font-bold text-black mb-2">Shopping list</h2>
+          <p className="text-base text-black mb-3">For one 14-day cycle. Tap items to check them off.</p>
+          <button
+            onClick={clearAll}
+            className="mb-5 border-2 border-black bg-white text-black px-4 py-2 text-sm font-bold hover:bg-black hover:text-white transition-colors"
+          >
+            Clear all checks
+          </button>
+          <div className="space-y-5">
+            {SHOPPING.map(s => (
+              <div key={s.title} className="bg-white border-2 border-black p-4">
+                <h3 className="text-lg font-bold text-black mb-3 pb-2 border-b-2 border-black">{s.title}</h3>
+                <div className="space-y-1">
+                  {s.items.map((item, i) => {
+                    const key = `${s.title}-${i}`;
+                    const isChecked = checked[key];
+                    return (
+                      <button
+                        key={i}
+                        onClick={() => toggle(key)}
+                        className="flex items-center gap-3 w-full text-left py-2"
+                      >
+                        <div className={`w-6 h-6 border-2 border-black flex items-center justify-center flex-shrink-0 ${isChecked ? 'bg-black' : 'bg-white'}`}>
+                          {isChecked && <Check size={16} strokeWidth={3} className="text-white" />}
+                        </div>
+                        <span className={`text-base text-black ${isChecked ? 'line-through opacity-50' : ''}`}>
+                          {item}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      );
+    };
+
+    const SetupScreen = ({ onSetStartDate }) => {
+      const today = new Date().toISOString().split('T')[0];
+      const [date, setDate] = useState(today);
+
+      return (
+        <div className="min-h-screen bg-white flex items-center justify-center p-4">
+          <div className="max-w-md w-full">
+            <h1 className="text-3xl font-bold text-black mb-2">Meal Prep</h1>
+            <p className="text-base text-black mb-6">
+              Set your start date. The app will track your progress across the next 181 days.
+            </p>
+
+            <div className="bg-white border-2 border-black p-5 mb-4">
+              <label className="block text-base font-bold text-black mb-3" htmlFor="start-date">
+                Start date
+              </label>
+              <input
+                id="start-date"
+                type="date"
+                value={date}
+                onChange={(e) => setDate(e.target.value)}
+                className="w-full border-2 border-black bg-white text-black px-3 py-3 text-base"
+                style={{ colorScheme: 'light' }}
+              />
+              <p className="text-sm text-black mt-3">
+                Tip: use today's date if you're starting today, or pick the date you began if you've already started.
+              </p>
+            </div>
+
+            <button
+              onClick={() => onSetStartDate(date)}
+              disabled={!date}
+              className="w-full border-2 border-black bg-black text-white py-3 text-base font-bold disabled:opacity-30 hover:bg-white hover:text-black transition-colors"
+            >
+              Start 181-day plan
+            </button>
+          </div>
+        </div>
+      );
+    };
+
+    function App() {
+      const [tab, setTab] = useState('today');
+      const [day, setDay] = useState(1);
+      const [openMeal, setOpenMeal] = useState(null);
+      const [startDate, setStartDate] = useState(null);
+      const [loaded, setLoaded] = useState(false);
+
+      useEffect(() => {
+        try {
+          const raw = localStorage.getItem(STORAGE_START_DATE);
+          if (raw) {
+            const sd = JSON.parse(raw);
+            setStartDate(sd);
+            setDay(todayDayNumber(sd));
+          }
+        } catch (e) {}
+        setLoaded(true);
+      }, []);
+
+      const handleSetStartDate = (dateString) => {
+        try { localStorage.setItem(STORAGE_START_DATE, JSON.stringify(dateString)); } catch (e) {}
+        setStartDate(dateString);
+        setDay(todayDayNumber(dateString));
+      };
+
+      const handleResetStartDate = () => {
+        if (!confirm('Reset your start date? Your shopping list checks will be kept.')) return;
+        try { localStorage.removeItem(STORAGE_START_DATE); } catch (e) {}
+        setStartDate(null);
+        setDay(1);
+      };
+
+      const jumpToToday = () => {
+        if (startDate) setDay(todayDayNumber(startDate));
+      };
+
+      if (!loaded) {
+        return (
+          <div className="min-h-screen bg-white flex items-center justify-center">
+            <div className="text-base text-black">Loading…</div>
+          </div>
+        );
+      }
+
+      if (!startDate) {
+        return <SetupScreen onSetStartDate={handleSetStartDate} />;
+      }
+
+      const realToday = todayDayNumber(startDate);
+
+      const tabs = [
+        { id: 'today', label: 'Today' },
+        { id: 'recipes', label: 'Recipes' },
+        { id: 'cycle', label: 'Cycle' },
+        { id: 'prep', label: 'Prep' },
+        { id: 'shop', label: 'Shop' },
+      ];
+
+      return (
+        <div className="min-h-screen bg-white">
+          <div className="max-w-2xl mx-auto px-4 pt-6 pb-28">
+            <header className="mb-6 pb-4 border-b-2 border-black">
+              <div className="flex items-start justify-between gap-3 mb-1">
+                <h1 className="text-3xl font-bold text-black">Meal Prep</h1>
+                {tab === 'today' && day !== realToday && (
+                  <button
+                    onClick={jumpToToday}
+                    className="border-2 border-black bg-white text-black px-3 py-1 text-sm font-bold hover:bg-black hover:text-white transition-colors flex-shrink-0"
+                  >
+                    Jump to today
+                  </button>
+                )}
+              </div>
+              <p className="text-base text-black">
+                Started {formatDate(startDate)} · {TARGETS.calories} cal · {TARGETS.protein}g protein
+              </p>
+              <button
+                onClick={handleResetStartDate}
+                className="text-sm text-black underline mt-2"
+              >
+                Reset start date
+              </button>
+            </header>
+
+            <main>
+              {tab === 'today' && <TodayView dayNum={day} onMealClick={setOpenMeal} onDayChange={setDay} startDate={startDate} />}
+              {tab === 'recipes' && <RecipesView onMealClick={setOpenMeal} />}
+              {tab === 'cycle' && <CycleView />}
+              {tab === 'prep' && <PrepView currentDay={realToday} startDate={startDate} />}
+              {tab === 'shop' && <ShopView />}
+            </main>
+          </div>
+
+          <nav className="fixed bottom-0 left-0 right-0 bg-white border-t-2 border-black">
+            <div className="max-w-2xl mx-auto grid grid-cols-5">
+              {tabs.map(t => {
+                const active = tab === t.id;
+                return (
+                  <button
+                    key={t.id}
+                    onClick={() => setTab(t.id)}
+                    className={`py-4 text-sm font-bold transition-colors border-r-2 border-black last:border-r-0 ${
+                      active ? 'bg-black text-white' : 'bg-white text-black hover:bg-gray-100'
+                    }`}
+                  >
+                    {t.label}
+                  </button>
+                );
+              })}
+            </div>
+          </nav>
+
+          <MealDetailModal meal={openMeal} onClose={() => setOpenMeal(null)} />
+        </div>
+      );
+    }
+
+    const root = ReactDOM.createRoot(document.getElementById('root'));
+    root.render(<App />);
+  </script>
+</body>
+</html>
